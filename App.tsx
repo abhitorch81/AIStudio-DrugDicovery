@@ -9,7 +9,7 @@ import {
   Link as LinkIcon, Target, Eye, AlertCircle, Rocket, ZapIcon, Workflow, Cpu, Loader2,
   Trophy, ShieldCheck, MicroscopeIcon, Globe, ShieldAlert, Code, Terminal, Server,
   BarChart3, PieChart as PieChartIcon, LineChart as LineChartIcon, FileJson, Share2,
-  Video, Play, Film, MonitorPlay
+  Video, Play, Film, MonitorPlay, Volume2, VolumeX
 } from 'lucide-react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, 
@@ -21,8 +21,39 @@ import {
   performDeepAnalysis, generateSynthesisPlan, runDockingSimulation, 
   generateHighFidelityPose, getQuickTip, getNavigationSuggestion, visualizeProtein,
   searchProteinTargets, generateExplainabilityInsights, generateProjectMasterpiece,
-  generatePathwayVideo
+  generatePathwayVideo, generateDiscoveryAudio
 } from './services/gemini';
+
+// --- Global Audio Logic ---
+
+function decode(base64: string) {
+  const binaryString = atob(base64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function decodeAudioData(
+  data: Uint8Array,
+  ctx: AudioContext,
+  sampleRate: number,
+  numChannels: number,
+): Promise<AudioBuffer> {
+  const dataInt16 = new Int16Array(data.buffer);
+  const frameCount = dataInt16.length / numChannels;
+  const buffer = ctx.createBuffer(numChannels, frameCount, sampleRate);
+
+  for (let channel = 0; channel < numChannels; channel++) {
+    const channelData = buffer.getChannelData(channel);
+    for (let i = 0; i < frameCount; i++) {
+      channelData[i] = dataInt16[i * numChannels + channel] / 32768.0;
+    }
+  }
+  return buffer;
+}
 
 // --- Presets ---
 
@@ -199,6 +230,10 @@ const App: React.FC = () => {
   const [pathwayVideoUrl, setPathwayVideoUrl] = useState<string | null>(null);
   const [videoRendering, setVideoRendering] = useState(false);
   const [videoStatusIdx, setVideoStatusIdx] = useState(0);
+  const [isAudioMuted, setIsAudioMuted] = useState(false);
+
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioBufferRef = useRef<AudioBuffer | null>(null);
 
   const videoStatuses = [
     "Calibrating Neural Synthesis...",
@@ -264,7 +299,6 @@ const App: React.FC = () => {
     }
   }, [activeStage, selectedMolecule]);
 
-  // Video status cycling
   useEffect(() => {
     let interval: any;
     if (videoRendering) {
@@ -284,10 +318,22 @@ const App: React.FC = () => {
     }
   };
 
+  const playNarrativeAudio = async () => {
+    if (isAudioMuted || !audioBufferRef.current) return;
+    
+    if (!audioContextRef.current) {
+      audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+    }
+    
+    const source = audioContextRef.current.createBufferSource();
+    source.buffer = audioBufferRef.current;
+    source.connect(audioContextRef.current.destination);
+    source.start();
+  };
+
   const handleGenerateVideo = async () => {
     if (!selectedMolecule) return;
     
-    // Check for API key selection for Veo
     if ((window as any).aistudio && !(await (window as any).aistudio.hasSelectedApiKey())) {
       await (window as any).aistudio.openSelectKey();
     }
@@ -295,10 +341,24 @@ const App: React.FC = () => {
     setVideoRendering(true);
     setVideoStatusIdx(0);
     try {
-      const url = await generatePathwayVideo(targetConfig.proteinName, selectedMolecule.name || selectedMolecule.id);
-      setPathwayVideoUrl(url);
+      // Generate Video and Audio in parallel
+      const [videoUrl, audioBase64] = await Promise.all([
+        generatePathwayVideo(targetConfig.proteinName, selectedMolecule.name || selectedMolecule.id),
+        generateDiscoveryAudio(targetConfig.proteinName, selectedMolecule.name || selectedMolecule.id)
+      ]);
+
+      setPathwayVideoUrl(videoUrl);
+
+      // Pre-decode audio
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
+      audioContextRef.current = ctx;
+      const buffer = await decodeAudioData(decode(audioBase64), ctx, 24000, 1);
+      audioBufferRef.current = buffer;
+      
+      // Auto-play narrative if video is ready
+      playNarrativeAudio();
     } catch (e) {
-      console.error("Video rendering failed", e);
+      console.error("Cinematic rendering failed", e);
       setErrorState("Trajectory cinema rendering anomaly detected.");
     } finally {
       setVideoRendering(false);
@@ -977,30 +1037,35 @@ const App: React.FC = () => {
                   src={pathwayVideoUrl} 
                   autoPlay 
                   loop 
-                  muted 
+                  muted={isAudioMuted}
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
                 <div className="absolute bottom-8 left-8 flex items-center gap-4">
-                   <div className="p-3 bg-cyan-500 rounded-full shadow-lg">
-                      <MonitorPlay className="w-5 h-5 text-white" />
+                   <div className="p-3 bg-cyan-500 rounded-full shadow-lg cursor-pointer" onClick={() => setIsAudioMuted(!isAudioMuted)}>
+                      {isAudioMuted ? <VolumeX className="w-5 h-5 text-white" /> : <Volume2 className="w-5 h-5 text-white animate-pulse" />}
                    </div>
                    <div>
                       <p className="text-[10px] font-black text-cyan-400 uppercase tracking-[0.3em] italic mb-1">Trajectory Baseline Cinema</p>
                       <h3 className="text-2xl font-black text-white italic uppercase tracking-tighter">Project Pathway Baseline</h3>
                    </div>
                 </div>
-                <button 
-                  onClick={() => {
-                    const link = document.createElement('a');
-                    link.href = pathwayVideoUrl;
-                    link.download = `SynthetiX_Pathway_${selectedMolecule?.id}.mp4`;
-                    link.click();
-                  }}
-                  className="absolute top-8 right-8 p-4 bg-black/60 hover:bg-cyan-500 text-white rounded-2xl transition-all shadow-2xl backdrop-blur-md group"
-                >
-                   <Download className="w-5 h-5 group-hover:scale-110" />
-                </button>
+                <div className="absolute top-8 right-8 flex gap-3">
+                   <button onClick={playNarrativeAudio} className="p-4 bg-black/60 hover:bg-cyan-500 text-white rounded-2xl transition-all shadow-2xl backdrop-blur-md group">
+                      <Volume2 className="w-5 h-5 group-hover:scale-110" />
+                   </button>
+                   <button 
+                    onClick={() => {
+                      const link = document.createElement('a');
+                      link.href = pathwayVideoUrl;
+                      link.download = `SynthetiX_Pathway_${selectedMolecule?.id}.mp4`;
+                      link.click();
+                    }}
+                    className="p-4 bg-black/60 hover:bg-cyan-500 text-white rounded-2xl transition-all shadow-2xl backdrop-blur-md group"
+                  >
+                     <Download className="w-5 h-5 group-hover:scale-110" />
+                  </button>
+                </div>
               </div>
             ) : videoRendering ? (
               <div className="text-center space-y-8 p-12">
@@ -1010,7 +1075,7 @@ const App: React.FC = () => {
                  </div>
                  <div className="space-y-4">
                    <p className="text-cyan-400 text-sm font-black uppercase tracking-[0.5em] animate-pulse italic">{videoStatuses[videoStatusIdx]}</p>
-                   <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest italic">Rendering with Veo Fast-Inference</p>
+                   <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest italic">Rendering Cinematic Narration (Neo Build)</p>
                    <div className="w-48 h-1.5 bg-slate-900 rounded-full mx-auto overflow-hidden">
                       <div className="h-full bg-cyan-500 animate-[loading_2s_ease-in-out_infinite]"></div>
                    </div>
@@ -1023,9 +1088,9 @@ const App: React.FC = () => {
                  </div>
                  <div className="space-y-4">
                     <h4 className="text-xl font-black text-white italic uppercase tracking-tighter">Baseline Rendering Pipeline</h4>
-                    <p className="text-slate-500 text-xs leading-relaxed max-w-xs mx-auto font-medium">Generate a cinematic high-fidelity 8s summary video of the entire discovery trajectory using Veo Neural Motion Engine.</p>
+                    <p className="text-slate-500 text-xs leading-relaxed max-w-xs mx-auto font-medium">Generate a cinematic high-fidelity 8s summary video with AI-powered scientific narration using Veo and Gemini TTS.</p>
                     <button onClick={handleGenerateVideo} className="mt-4 px-10 py-5 bg-cyan-600 hover:bg-cyan-500 text-white font-black rounded-2xl transition-all flex items-center justify-center gap-4 mx-auto uppercase tracking-widest italic text-[11px] shadow-2xl active:scale-95">
-                       <Sparkles className="w-4 h-4" /> Initialize Video Rendering
+                       <Sparkles className="w-4 h-4" /> Initialize Cinematic Build
                     </button>
                  </div>
               </div>

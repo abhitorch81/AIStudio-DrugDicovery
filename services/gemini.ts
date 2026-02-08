@@ -1,5 +1,5 @@
 
-import { GoogleGenAI, Type, GenerateContentResponse } from "@google/genai";
+import { GoogleGenAI, Type, GenerateContentResponse, Modality } from "@google/genai";
 import { Molecule, TargetConfig, DiscoveryStage, ProteinSearchResult } from "../types";
 
 const getAI = () => new GoogleGenAI({ apiKey: process.env.API_KEY });
@@ -27,11 +27,39 @@ const withRetry = async <T>(fn: () => Promise<T>, retries = 1): Promise<T> => {
 };
 
 /**
+ * GENERATE DISCOVERY AUDIO (TTS)
+ * Professional scientific narration for the lead discovery.
+ */
+export const generateDiscoveryAudio = async (targetName: string, molName: string): Promise<string> => {
+  const ai = getAI();
+  const prompt = `Say in a professional, authoritative, and celebratory scientific voice: 
+  Protocol SynthetiX complete. We have successfully mapped a high-affinity lead candidate, ${molName}, 
+  optimized for the ${targetName} pocket. Discovery trajectory verified. Initiating baseline cinematic reveal.`;
+
+  return withRetry(async () => {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash-preview-tts",
+      contents: [{ parts: [{ text: prompt }] }],
+      config: {
+        responseModalities: [Modality.AUDIO],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: 'Kore' },
+          },
+        },
+      },
+    });
+    const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    if (!base64Audio) throw new Error("Audio generation failed.");
+    return base64Audio;
+  }).catch(() => "");
+};
+
+/**
  * GENERATE PATHWAY VIDEO (VEO)
  * Cinematic 8s summary of the discovery journey.
  */
 export const generatePathwayVideo = async (targetName: string, molName: string): Promise<string> => {
-  // Create a fresh instance to ensure it uses the latest key from the selection dialog
   const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   
   const prompt = `A cinematic, high-speed motion graphic showcasing the drug discovery journey for ${targetName}. 
@@ -49,7 +77,6 @@ export const generatePathwayVideo = async (targetName: string, molName: string):
     }
   });
 
-  // Poll for completion
   while (!operation.done) {
     await new Promise(resolve => setTimeout(resolve, 10000));
     operation = await ai.operations.getVideosOperation({ operation: operation });
@@ -58,7 +85,6 @@ export const generatePathwayVideo = async (targetName: string, molName: string):
   const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
   if (!downloadLink) throw new Error("Video generation failed to return a link.");
 
-  // Fetch with API key as required by documentation
   const response = await fetch(`${downloadLink}&key=${process.env.API_KEY}`);
   const blob = await response.blob();
   return URL.createObjectURL(blob);
@@ -66,7 +92,6 @@ export const generatePathwayVideo = async (targetName: string, molName: string):
 
 /**
  * GENERATE PROJECT MASTERPIECE (NANO BANANA PRO)
- * High-fidelity celebratory render for project completion.
  */
 export const generateProjectMasterpiece = async (molName: string, smiles: string, targetName: string): Promise<string> => {
   const ai = getAI();
@@ -180,9 +205,6 @@ export const getStageAnalysis = async (stage: string, data: any): Promise<string
   }).catch(() => "Inference active.");
 };
 
-/**
- * GENERATIVE ENGINE
- */
 export const generateMolecules = async (config: TargetConfig): Promise<Molecule[]> => {
   const ai = getAI();
   return withRetry(async () => {
@@ -237,9 +259,6 @@ export const generateMolecules = async (config: TargetConfig): Promise<Molecule[
   });
 };
 
-/**
- * NEURAL RENDERING
- */
 export const visualizeStructure = async (smiles: string): Promise<string> => {
   const ai = getAI();
   return withRetry(async () => {
@@ -304,10 +323,6 @@ export const runDockingSimulation = async (mol: Molecule, protein: string): Prom
   }).catch(() => ({ score: -8.0, interactions: [], postAnalysis: "Default pose mapped." }));
 };
 
-/**
- * HIGH-SPEED POSE EXPLORER RENDERER (NANO BANANA PRO / GEMINI 3 PRO IMAGE)
- * Optimized for rapid high-fidelity structural visualization
- */
 export const generateHighFidelityPose = async (smiles: string, protein: string, interactions: string[]): Promise<string> => {
   const ai = getAI();
   return withRetry(async () => {
@@ -331,9 +346,6 @@ export const generateHighFidelityPose = async (smiles: string, protein: string, 
   }).catch(() => '');
 };
 
-/**
- * ULTRA-FAST EXPLAINABILITY ENGINE (GEMINI 3 FLASH)
- */
 export const generateExplainabilityInsights = async (smiles: string, protein: string): Promise<any> => {
   const ai = getAI();
   return withRetry(async () => {
@@ -369,10 +381,6 @@ export const generateExplainabilityInsights = async (smiles: string, protein: st
   }).catch(() => ({ features: [], overallInsight: "Inference failed." }));
 };
 
-/**
- * TURBO-SPEED RETROSYNTHESIS (GEMINI 3 FLASH)
- * Strictly optimized for speed. Minimal prompt, 0 thinking budget, 0 temperature.
- */
 export const generateSynthesisPlan = async (smiles: string): Promise<any> => {
   const ai = getAI();
   return withRetry(async () => {
