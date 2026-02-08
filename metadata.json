@@ -1,0 +1,5 @@
+{
+  "name": "SynthetiX: AI-Driven De Novo Drug Discovery",
+  "description": "An advanced, end-to-end pharmaceutical design platform leveraging Gemini 3 for molecular generation, predictive oracles, and retrosynthesis planning.",
+  "requestFramePermissions": []
+}
