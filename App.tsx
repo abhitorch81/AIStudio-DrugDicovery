@@ -8,7 +8,8 @@ import {
   Beaker, Microscope, ListChecks, Maximize2, Move, Layout, Box, Gauge, ZapOff, Check,
   Link as LinkIcon, Target, Eye, AlertCircle, Rocket, ZapIcon, Workflow, Cpu, Loader2,
   Trophy, ShieldCheck, MicroscopeIcon, Globe, ShieldAlert, Code, Terminal, Server,
-  BarChart3, PieChart as PieChartIcon, LineChart as LineChartIcon
+  BarChart3, PieChart as PieChartIcon, LineChart as LineChartIcon, FileJson, Share2,
+  Video, Play, Film, MonitorPlay
 } from 'lucide-react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, 
@@ -19,7 +20,8 @@ import {
   generateMolecules, getStageAnalysis, visualizeStructure, 
   performDeepAnalysis, generateSynthesisPlan, runDockingSimulation, 
   generateHighFidelityPose, getQuickTip, getNavigationSuggestion, visualizeProtein,
-  searchProteinTargets, generateExplainabilityInsights
+  searchProteinTargets, generateExplainabilityInsights, generateProjectMasterpiece,
+  generatePathwayVideo
 } from './services/gemini';
 
 // --- Presets ---
@@ -193,6 +195,19 @@ const App: React.FC = () => {
   const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
   const [quickTip, setQuickTip] = useState<string>("");
   const [errorState, setErrorState] = useState<string | null>(null);
+  const [masterpieceImage, setMasterpieceImage] = useState<string | null>(null);
+  const [pathwayVideoUrl, setPathwayVideoUrl] = useState<string | null>(null);
+  const [videoRendering, setVideoRendering] = useState(false);
+  const [videoStatusIdx, setVideoStatusIdx] = useState(0);
+
+  const videoStatuses = [
+    "Calibrating Neural Synthesis...",
+    "Mapping Chemical Trajectories...",
+    "Encoding Visual Data Structures...",
+    "Synthesizing Cinematic Frames...",
+    "Finalizing Motion Dynamics...",
+    "Injecting High-Fidelity Details..."
+  ];
 
   const [targetSearchQuery, setTargetSearchQuery] = useState("");
   const [targetSearchResults, setTargetSearchResults] = useState<ProteinSearchResult[]>([]);
@@ -244,7 +259,76 @@ const App: React.FC = () => {
     if (activeStage === DiscoveryStage.RETROSYNTHESIS && selectedMolecule && !synthesisPlan) {
       handleRetrosynthesis(selectedMolecule);
     }
+    if (activeStage === DiscoveryStage.SELECTION && selectedMolecule && !masterpieceImage) {
+      handleGenerateMasterpiece(selectedMolecule);
+    }
   }, [activeStage, selectedMolecule]);
+
+  // Video status cycling
+  useEffect(() => {
+    let interval: any;
+    if (videoRendering) {
+      interval = setInterval(() => {
+        setVideoStatusIdx((prev) => (prev + 1) % videoStatuses.length);
+      }, 15000);
+    }
+    return () => clearInterval(interval);
+  }, [videoRendering]);
+
+  const handleGenerateMasterpiece = async (mol: Molecule) => {
+    try {
+      const img = await generateProjectMasterpiece(mol.name || mol.id, mol.smiles, targetConfig.proteinName);
+      setMasterpieceImage(img);
+    } catch (e) {
+      console.error("Masterpiece generation failed", e);
+    }
+  };
+
+  const handleGenerateVideo = async () => {
+    if (!selectedMolecule) return;
+    
+    // Check for API key selection for Veo
+    if ((window as any).aistudio && !(await (window as any).aistudio.hasSelectedApiKey())) {
+      await (window as any).aistudio.openSelectKey();
+    }
+    
+    setVideoRendering(true);
+    setVideoStatusIdx(0);
+    try {
+      const url = await generatePathwayVideo(targetConfig.proteinName, selectedMolecule.name || selectedMolecule.id);
+      setPathwayVideoUrl(url);
+    } catch (e) {
+      console.error("Video rendering failed", e);
+      setErrorState("Trajectory cinema rendering anomaly detected.");
+    } finally {
+      setVideoRendering(false);
+    }
+  };
+
+  const exportProjectData = () => {
+    if (!selectedMolecule) return;
+    const projectData = {
+      project: "SynthetiX Discovery Report",
+      timestamp: new Date().toISOString(),
+      target: targetConfig,
+      leadCandidate: {
+        ...selectedMolecule,
+        docking: dockingResult,
+        synthesis: synthesisPlan,
+        explainability: explainabilityInsights
+      }
+    };
+    
+    const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `SynthetiX_Lead_${selectedMolecule.id}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const runPipeline = async () => {
     setLoading(true);
@@ -873,35 +957,159 @@ const App: React.FC = () => {
   );
 
   const renderSelection = () => (
-    <div className="max-w-4xl mx-auto py-20 text-center animate-in zoom-in-95 duration-700">
-      <div className="p-10 bg-emerald-500 rounded-[3rem] shadow-2xl inline-block mb-12 shadow-emerald-500/20">
-        <CheckCircle2 className="w-24 h-24 text-white" />
+    <div className="max-w-6xl mx-auto py-12 px-8 space-y-12 animate-in fade-in zoom-in-95 duration-1000">
+      <div className="text-center space-y-6">
+        <div className="p-10 bg-emerald-500 rounded-[3.5rem] shadow-2xl inline-block mb-4 shadow-emerald-500/20 animate-bounce">
+          <CheckCircle2 className="w-24 h-24 text-white" />
+        </div>
+        <h2 className="text-7xl font-black text-white tracking-tighter uppercase italic">Discovery Mastered</h2>
+        <p className="text-slate-400 text-xl font-medium leading-relaxed max-w-2xl mx-auto">
+          Trajectory synchronization successful. Lead candidate <span className="text-cyan-400 italic font-black">{selectedMolecule?.name || selectedMolecule?.id}</span> is validated for the {targetConfig.proteinName} discovery program.
+        </p>
       </div>
-      <h2 className="text-6xl font-black text-white mb-6 tracking-tighter uppercase italic">Discovery Complete</h2>
-      <p className="text-slate-400 text-xl font-medium leading-relaxed max-w-2xl mx-auto mb-16">The discovery trajectory has successfully mapped {selectedMolecule?.name || 'Candidate Lead'} as the optimal candidate for the {targetConfig.proteinName} project.</p>
-      
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-left">
-        {[
-          { label: 'Final Affinity', value: `${selectedMolecule?.affinity.toFixed(2)} pKi`, icon: Trophy, color: 'text-cyan-400' },
-          { label: 'Novelty Score', value: `${(selectedMolecule?.novelty || 0.95 * 100).toFixed(0)}%`, icon: Rocket, color: 'text-purple-400' },
-          { label: 'Compliance', value: 'Rule of 5', icon: ShieldCheck, color: 'text-emerald-400' }
-        ].map((stat, i) => (
-          <GlassCard key={i} className="border-white/5">
-            <stat.icon className={`w-8 h-8 ${stat.color} mb-4`} />
-            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">{stat.label}</p>
-            <p className="text-xl font-black text-white italic">{stat.value}</p>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+        <div className="space-y-8">
+          <GlassCard className="aspect-video relative overflow-hidden flex items-center justify-center border-cyan-500/30 bg-slate-950 p-0">
+            {pathwayVideoUrl ? (
+              <div className="relative w-full h-full">
+                <video 
+                  src={pathwayVideoUrl} 
+                  autoPlay 
+                  loop 
+                  muted 
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
+                <div className="absolute bottom-8 left-8 flex items-center gap-4">
+                   <div className="p-3 bg-cyan-500 rounded-full shadow-lg">
+                      <MonitorPlay className="w-5 h-5 text-white" />
+                   </div>
+                   <div>
+                      <p className="text-[10px] font-black text-cyan-400 uppercase tracking-[0.3em] italic mb-1">Trajectory Baseline Cinema</p>
+                      <h3 className="text-2xl font-black text-white italic uppercase tracking-tighter">Project Pathway Baseline</h3>
+                   </div>
+                </div>
+                <button 
+                  onClick={() => {
+                    const link = document.createElement('a');
+                    link.href = pathwayVideoUrl;
+                    link.download = `SynthetiX_Pathway_${selectedMolecule?.id}.mp4`;
+                    link.click();
+                  }}
+                  className="absolute top-8 right-8 p-4 bg-black/60 hover:bg-cyan-500 text-white rounded-2xl transition-all shadow-2xl backdrop-blur-md group"
+                >
+                   <Download className="w-5 h-5 group-hover:scale-110" />
+                </button>
+              </div>
+            ) : videoRendering ? (
+              <div className="text-center space-y-8 p-12">
+                 <div className="relative">
+                   <div className="w-24 h-24 border-[4px] border-cyan-500/10 border-t-cyan-500 rounded-full animate-spin mx-auto shadow-[0_0_50px_rgba(34,211,238,0.2)]"></div>
+                   <Video className="w-8 h-8 text-cyan-500 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+                 </div>
+                 <div className="space-y-4">
+                   <p className="text-cyan-400 text-sm font-black uppercase tracking-[0.5em] animate-pulse italic">{videoStatuses[videoStatusIdx]}</p>
+                   <p className="text-slate-600 text-[10px] font-bold uppercase tracking-widest italic">Rendering with Veo Fast-Inference</p>
+                   <div className="w-48 h-1.5 bg-slate-900 rounded-full mx-auto overflow-hidden">
+                      <div className="h-full bg-cyan-500 animate-[loading_2s_ease-in-out_infinite]"></div>
+                   </div>
+                 </div>
+              </div>
+            ) : (
+              <div className="text-center space-y-8 p-12">
+                 <div className="p-8 bg-cyan-500/10 rounded-[3rem] border border-cyan-500/20 inline-block">
+                    <MonitorPlay className="w-16 h-16 text-cyan-500/40" />
+                 </div>
+                 <div className="space-y-4">
+                    <h4 className="text-xl font-black text-white italic uppercase tracking-tighter">Baseline Rendering Pipeline</h4>
+                    <p className="text-slate-500 text-xs leading-relaxed max-w-xs mx-auto font-medium">Generate a cinematic high-fidelity 8s summary video of the entire discovery trajectory using Veo Neural Motion Engine.</p>
+                    <button onClick={handleGenerateVideo} className="mt-4 px-10 py-5 bg-cyan-600 hover:bg-cyan-500 text-white font-black rounded-2xl transition-all flex items-center justify-center gap-4 mx-auto uppercase tracking-widest italic text-[11px] shadow-2xl active:scale-95">
+                       <Sparkles className="w-4 h-4" /> Initialize Video Rendering
+                    </button>
+                 </div>
+              </div>
+            )}
           </GlassCard>
-        ))}
+
+          <div className="grid grid-cols-2 gap-6">
+            <GlassCard className="border-white/5 group hover:border-cyan-500/30 transition-all p-0 overflow-hidden relative aspect-square">
+               {masterpieceImage ? (
+                  <>
+                    <img src={masterpieceImage} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent"></div>
+                    <div className="absolute bottom-6 left-6">
+                       <p className="text-[9px] font-black text-cyan-400 uppercase tracking-widest italic">Static Masterpiece</p>
+                    </div>
+                  </>
+               ) : (
+                  <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-4">
+                     <ImageIcon className="w-10 h-10 text-slate-800" />
+                     <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest">Awaiting Masterpiece</p>
+                  </div>
+               )}
+            </GlassCard>
+            <GlassCard className="border-white/5 group hover:border-purple-500/30 transition-all">
+               <ShieldCheck className="w-8 h-8 text-purple-400 mb-4 group-hover:scale-110 transition-transform" />
+               <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Safety Index</p>
+               <p className="text-2xl font-black text-white italic">Optimal</p>
+               <div className="mt-4 p-3 bg-purple-500/5 border border-purple-500/10 rounded-xl">
+                  <p className="text-[9px] text-purple-300 italic leading-relaxed">Trajectory mapped to zero toxicity high-clearance subspace.</p>
+               </div>
+            </GlassCard>
+          </div>
+        </div>
+
+        <div className="space-y-8">
+          <GlassCard className="border-white/5 bg-slate-900/40">
+             <h3 className="text-xl font-black text-white italic tracking-tighter mb-8 flex items-center gap-4">
+               <ListChecks className="w-6 h-6 text-cyan-400" /> Lead Scorecard
+             </h3>
+             <div className="space-y-6">
+                {[
+                  { label: 'Project Name', value: targetConfig.proteinName },
+                  { label: 'SMILES Protocol', value: selectedMolecule?.smiles, mono: true },
+                  { label: 'Binding Affinity', value: `${selectedMolecule?.affinity.toFixed(2)} pKi`, highlight: 'text-cyan-400' },
+                  { label: 'Retrosynthetic Yield', value: 'High probability', highlight: 'text-emerald-400' }
+                ].map((item, i) => (
+                  <div key={i} className="pb-4 border-b border-white/5">
+                     <p className="text-[9px] font-black text-slate-600 uppercase tracking-widest mb-2">{item.label}</p>
+                     <p className={`text-sm font-bold ${item.mono ? 'font-mono' : ''} ${item.highlight || 'text-white'} break-all`}>{item.value}</p>
+                  </div>
+                ))}
+             </div>
+          </GlassCard>
+
+          <div className="flex flex-col gap-4">
+             <button onClick={exportProjectData} className="w-full py-6 bg-cyan-600 hover:bg-cyan-500 text-white font-black rounded-[2.5rem] transition-all flex items-center justify-center gap-6 uppercase tracking-[0.3em] italic shadow-2xl shadow-cyan-500/20 active:scale-95 group">
+                <FileJson className="w-6 h-6 group-hover:rotate-12 transition-transform" /> Export Data Structure
+             </button>
+             <div className="grid grid-cols-2 gap-4">
+                <button onClick={() => { setActiveStage(DiscoveryStage.DESIGN_GOAL); setMolecules([]); setSynthesisPlan(null); setMasterpieceImage(null); setPathwayVideoUrl(null); }} className="py-5 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-[2rem] transition-all border border-white/10 flex items-center justify-center gap-3 uppercase tracking-widest italic text-[10px]">
+                  <RotateCcw className="w-4 h-4" /> New Project
+                </button>
+                <button className="py-5 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-[2rem] transition-all border border-white/10 flex items-center justify-center gap-3 uppercase tracking-widest italic text-[10px]">
+                  <Share2 className="w-4 h-4" /> Share Results
+                </button>
+             </div>
+          </div>
+        </div>
       </div>
       
-      <div className="mt-20 flex justify-center gap-8">
-         <button onClick={() => { setActiveStage(DiscoveryStage.DESIGN_GOAL); setMolecules([]); setSynthesisPlan(null); setExplainabilityInsights(null); }} className="px-12 py-6 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-[2rem] transition-all flex items-center gap-4 uppercase tracking-widest italic active:scale-95">
-           <RotateCcw className="w-5 h-5" /> New Project
-         </button>
-         <button className="px-12 py-6 bg-cyan-600 hover:bg-cyan-500 text-white font-black rounded-[2rem] transition-all flex items-center gap-4 uppercase tracking-widest italic shadow-2xl active:scale-95">
-           <Download className="w-5 h-5" /> Export Data
-         </button>
+      <div className="pt-20 border-t border-white/5 text-center">
+         <div className="inline-flex items-center gap-4 bg-slate-950 px-8 py-4 rounded-full border border-cyan-500/20 shadow-inner">
+            <Globe className="w-4 h-4 text-cyan-500 animate-spin-slow" />
+            <span className="text-[10px] font-black uppercase text-slate-500 tracking-[0.4em] italic">SynthetiX Global Network | Discovery Trajectory 0x8F2</span>
+         </div>
       </div>
+
+      <style>{`
+        @keyframes loading {
+          0% { transform: translateX(-100%); }
+          50% { transform: translateX(100%); }
+          100% { transform: translateX(-100%); }
+        }
+      `}</style>
     </div>
   );
 

@@ -27,6 +27,71 @@ const withRetry = async <T>(fn: () => Promise<T>, retries = 1): Promise<T> => {
 };
 
 /**
+ * GENERATE PATHWAY VIDEO (VEO)
+ * Cinematic 8s summary of the discovery journey.
+ */
+export const generatePathwayVideo = async (targetName: string, molName: string): Promise<string> => {
+  // Create a fresh instance to ensure it uses the latest key from the selection dialog
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  
+  const prompt = `A cinematic, high-speed motion graphic showcasing the drug discovery journey for ${targetName}. 
+  Start with a complex protein structure, transition through neural network nodes generating chemical structures, 
+  show a molecular docking simulation, and end with the lead molecule ${molName} glowing heroically. 
+  Blue and purple neon aesthetics, futuristic lab UI overlays, professional sci-fi motion graphics.`;
+
+  let operation = await ai.models.generateVideos({
+    model: 'veo-3.1-fast-generate-preview',
+    prompt: prompt,
+    config: {
+      numberOfVideos: 1,
+      resolution: '720p',
+      aspectRatio: '16:9'
+    }
+  });
+
+  // Poll for completion
+  while (!operation.done) {
+    await new Promise(resolve => setTimeout(resolve, 10000));
+    operation = await ai.operations.getVideosOperation({ operation: operation });
+  }
+
+  const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
+  if (!downloadLink) throw new Error("Video generation failed to return a link.");
+
+  // Fetch with API key as required by documentation
+  const response = await fetch(`${downloadLink}&key=${process.env.API_KEY}`);
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
+};
+
+/**
+ * GENERATE PROJECT MASTERPIECE (NANO BANANA PRO)
+ * High-fidelity celebratory render for project completion.
+ */
+export const generateProjectMasterpiece = async (molName: string, smiles: string, targetName: string): Promise<string> => {
+  const ai = getAI();
+  return withRetry(async () => {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-pro-image-preview',
+      contents: [{ 
+        parts: [{ 
+          text: `A cinematic, high-fidelity 3D masterpiece celebrating the discovery of a new drug. The molecule ${smiles} (named ${molName}) is floating as a glowing blue holographic structure in a high-tech white futuristic laboratory. In the background, a digital screen displays the protein ${targetName}. Professional lighting, 4k resolution, scientific aesthetics, inspiring and clean atmosphere.` 
+        }] 
+      }],
+      config: { 
+        imageConfig: { 
+          aspectRatio: "16:9",
+          imageSize: "1K" 
+        } 
+      }
+    });
+    const parts = response.candidates?.[0]?.content?.parts || [];
+    const imagePart = parts.find(p => p.inlineData);
+    return imagePart ? `data:image/png;base64,${imagePart.inlineData.data}` : '';
+  }).catch(() => '');
+};
+
+/**
  * Search for protein targets in global structural databases
  */
 export const searchProteinTargets = async (query: string): Promise<ProteinSearchResult[]> => {
